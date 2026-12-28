@@ -1,9 +1,11 @@
 import CustomTextInput from "@/components/CustomTextInput";
+import IconButton from "@/components/IconButton";
 import { useSubtasks } from "@/utils/subtasks";
 import DateTimePicker from "@expo/ui/community/datetime-picker";
+import { SymbolView } from "expo-symbols";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Button, Platform, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const now = new Date();
@@ -19,20 +21,37 @@ export default function Subtask() {
   const updateSubtask = useSubtasks((s) => s.updateSubtask);
   const getSubtask = useSubtasks((s) => s.getSubtask);
   const removeSubtask = useSubtasks((s) => s.removeSubtask);
-  const [dueDate, setDueDate] = useState(new Date());
+  const [dueDate, setDueDate] = useState(() => {
+    const d = new Date();
+    d.setSeconds(0, 0);
+    return d;
+  });
   const [label, setLabel] = useState("");
   const [labelEmpty, setLabelEmpty] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
 
   useEffect(() => {
     if (id) {
       const subtask = getSubtask(id);
       if (subtask) {
-        setDueDate(new Date(subtask.dueDate));
+        const d = new Date(subtask.dueDate);
+        d.setSeconds(0, 0);
+        setDueDate(d);
         setLabel(subtask.label);
       }
     }
   }, [id, setDueDate, setLabel, getSubtask]);
+
+  const dateOnly = new Date(
+    dueDate.getFullYear(),
+    dueDate.getMonth(),
+    dueDate.getDate(),
+  );
+  const timeDisplay = dueDate.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   return (
     <View
@@ -50,23 +69,60 @@ export default function Subtask() {
           <Text className="">Due Date:</Text>
           {Platform.OS == "android" && (
             <>
-              <Text>{dueDate.toLocaleString()}</Text>
-              <Button
-                color="#6750a4"
-                title="date"
+              <Pressable
                 onPress={() => setShowDatePicker(true)}
-              />
+                style={styles.dateInput}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <SymbolView
+                  name={{
+                    ios: "calendar",
+                    android: "calendar_today",
+                    web: "calendar_today",
+                  }}
+                  size={18}
+                  tintColor="#6750a4"
+                />
+                <Text numberOfLines={1} style={styles.dateText}>
+                  {dateOnly.toLocaleDateString()}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setShowTimePicker(true)}
+                style={styles.timeInput}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <SymbolView
+                  name={{
+                    ios: "clock",
+                    android: "access_time",
+                    web: "access_time",
+                  }}
+                  size={18}
+                  tintColor="#6750a4"
+                />
+                <Text numberOfLines={1} style={styles.timeText}>
+                  {timeDisplay}
+                </Text>
+              </Pressable>
             </>
           )}
-          {(Platform.OS == "ios" || showDatePicker) && (
+
+          {(showDatePicker || showTimePicker) && (
             <DateTimePicker
               value={dueDate}
               onValueChange={(event, selectedDate) => {
-                setDueDate(selectedDate);
+                const d = new Date(selectedDate);
+                d.setSeconds(0, 0);
+                setDueDate(d);
                 setShowDatePicker(false);
+                setShowTimePicker(false);
               }}
-              onDismiss={() => setShowDatePicker(false)}
-              mode="datetime"
+              onDismiss={() => {
+                setShowDatePicker(false);
+                setShowTimePicker(false);
+              }}
+              mode={showTimePicker ? "time" : "date"}
               minimumDate={now}
               maximumDate={
                 maxDueDate && now.getTime() <= +maxDueDate
@@ -79,9 +135,12 @@ export default function Subtask() {
       </View>
       <View className="mt-auto flex flex-row justify-around">
         {id != undefined && (
-          <Button
-            color="#6750a4"
-            title="Delete"
+          <IconButton
+            name={{
+              ios: "trash",
+              android: "delete",
+              web: "delete",
+            }}
             onPress={() => {
               removeSubtask(id + "");
               router.back();
@@ -89,26 +148,35 @@ export default function Subtask() {
             disabled={id == undefined}
           />
         )}
-        <Button
-          color="#6750a4"
-          title="Back"
+        <IconButton
+          name={{
+            ios: "chevron.left",
+            android: "chevron_left",
+            web: "chevron_left",
+          }}
           onPress={() => {
             router.back();
           }}
         />
         {id ? (
-          <Button
-            color="#6750a4"
-            title="Update"
+          <IconButton
+            name={{
+              ios: "checkmark",
+              android: "check",
+              web: "check",
+            }}
             onPress={() => {
               updateSubtask(id, { label, dueDate: dueDate.getTime() });
               router.back();
             }}
           />
         ) : (
-          <Button
-            color="#6750a4"
-            title="Create"
+          <IconButton
+            name={{
+              ios: "checkmark",
+              android: "check",
+              web: "check",
+            }}
             onPress={() => {
               if (label.length === 0) {
                 setLabelEmpty(true);
@@ -123,3 +191,38 @@ export default function Subtask() {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  dateInput: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 6,
+    backgroundColor: "#fafafa",
+    gap: 6,
+  },
+  dateText: {
+    color: "#333",
+    fontSize: 15,
+  },
+  timeInput: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 6,
+    backgroundColor: "#fafafa",
+    gap: 6,
+  },
+  timeText: {
+    color: "#333",
+    fontSize: 15,
+  },
+});

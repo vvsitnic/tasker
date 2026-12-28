@@ -1,4 +1,5 @@
 import CustomTextInput from "@/components/CustomTextInput";
+import IconButton from "@/components/IconButton";
 import TaskListContainer from "@/components/TaskListContainer";
 import TaskListNode from "@/components/TaskListNode";
 import {
@@ -13,11 +14,12 @@ import {
 import { useDbVersion } from "@/utils/dbVersion";
 import { useSubtasks } from "@/utils/subtasks";
 import DateTimePicker from "@expo/ui/community/datetime-picker";
+import { SymbolView } from "expo-symbols";
 import Checkbox from "expo-checkbox";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
 import { useCallback, useEffect, useState } from "react";
-import { Button, Platform, Text, View } from "react-native";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const now = new Date();
@@ -33,12 +35,17 @@ export default function EditTask() {
   const dbVersion = useDbVersion((s) => s.version);
   const [task, setTask] = useState<Task | null>(null);
   const [subtasks, setSubtasks] = useState<Task[]>([]);
-  const [dueDate, setDueDate] = useState(new Date());
+  const [dueDate, setDueDate] = useState(() => {
+    const d = new Date();
+    d.setSeconds(0, 0);
+    return d;
+  });
   const [label, setLabel] = useState("");
   const newSubtasks = useSubtasks((s) => s.subtasks);
   const clear = useSubtasks((s) => s.clear);
   const [labelEmpty, setLabelEmpty] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
+  const [showTimePicker, setShowTimePicker] = useState(false);
 
   const load = useCallback(
     async () => setTask(await getTask(db, +id)),
@@ -65,7 +72,9 @@ export default function EditTask() {
     }
     if (task) {
       setLabel(task.label);
-      setDueDate(new Date(task.dueDate));
+      const d = new Date(task.dueDate);
+      d.setSeconds(0, 0);
+      setDueDate(d);
     }
   }, [id, task, loadSubtasks, setLabel, setDueDate]);
 
@@ -76,6 +85,16 @@ export default function EditTask() {
   }, [clear]);
 
   if (!task) return null;
+
+  const dateOnly = new Date(
+    dueDate.getFullYear(),
+    dueDate.getMonth(),
+    dueDate.getDate(),
+  );
+  const timeDisplay = dueDate.toLocaleTimeString([], {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 
   return (
     <View
@@ -93,24 +112,60 @@ export default function EditTask() {
           <Text className="">Due Date:</Text>
           {Platform.OS == "android" && (
             <>
-              <Text>{dueDate.toLocaleString()}</Text>
-              <Button
-                color="#6750a4"
-                title="date"
+              <Pressable
                 onPress={() => setShowDatePicker(true)}
-              />
+                style={styles.dateInput}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <SymbolView
+                  name={{
+                    ios: "calendar",
+                    android: "calendar_today",
+                    web: "calendar_today",
+                  }}
+                  size={18}
+                  tintColor="#6750a4"
+                />
+                <Text numberOfLines={1} style={styles.dateText}>
+                  {dateOnly.toLocaleDateString()}
+                </Text>
+              </Pressable>
+              <Pressable
+                onPress={() => setShowTimePicker(true)}
+                style={styles.timeInput}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <SymbolView
+                  name={{
+                    ios: "clock",
+                    android: "access_time",
+                    web: "access_time",
+                  }}
+                  size={18}
+                  tintColor="#6750a4"
+                />
+                <Text numberOfLines={1} style={styles.timeText}>
+                  {timeDisplay}
+                </Text>
+              </Pressable>
             </>
           )}
 
-          {(Platform.OS == "ios" || showDatePicker) && (
+          {(showDatePicker || showTimePicker) && (
             <DateTimePicker
               value={dueDate}
               onValueChange={(_, selectedDate) => {
-                setDueDate(selectedDate);
+                const d = new Date(selectedDate);
+                d.setSeconds(0, 0);
+                setDueDate(d);
                 setShowDatePicker(false);
+                setShowTimePicker(false);
               }}
-              onDismiss={() => setShowDatePicker(false)}
-              mode="datetime"
+              onDismiss={() => {
+                setShowDatePicker(false);
+                setShowTimePicker(false);
+              }}
+              mode={showTimePicker ? "time" : "date"}
               maximumDate={
                 maxDueDate && now.getTime() <= +maxDueDate
                   ? new Date(+maxDueDate)
@@ -124,9 +179,12 @@ export default function EditTask() {
         <>
           <View className="px-3 flex flex-row justify-between items-center">
             <Text className="">Subtasks:</Text>
-            <Button
-              color="#6750a4"
-              title="+"
+            <IconButton
+              name={{
+                ios: "plus",
+                android: "add",
+                web: "add",
+              }}
               onPress={() =>
                 router.navigate({
                   pathname: "/subtask",
@@ -174,18 +232,24 @@ export default function EditTask() {
         </>
       )}
       <View className="flex mt-auto flex-row justify-around items-center">
-        <Button
-          color="#6750a4"
-          title="Delete"
+        <IconButton
+          name={{
+            ios: "trash",
+            android: "delete",
+            web: "delete",
+          }}
           onPress={async () => {
             await deleteTask(db, +id);
             router.back();
           }}
           disabled={id == undefined}
         />
-        <Button
-          color="#6750a4"
-          title="Back"
+        <IconButton
+          name={{
+            ios: "chevron.left",
+            android: "chevron_left",
+            web: "chevron_left",
+          }}
           onPress={() => {
             router.back();
           }}
@@ -195,9 +259,12 @@ export default function EditTask() {
           value={task.isCompleted}
           onValueChange={(done) => setCompleted(db, task.id, done)}
         />
-        <Button
-          color="#6750a4"
-          title="Update"
+        <IconButton
+          name={{
+            ios: "checkmark",
+            android: "check",
+            web: "check",
+          }}
           onPress={async () => {
             if (label.length === 0) {
               setLabelEmpty(true);
@@ -208,9 +275,45 @@ export default function EditTask() {
               dueDate: dueDate.getTime(),
             });
             clear();
+            router.back();
           }}
         />
       </View>
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  dateInput: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 6,
+    backgroundColor: "#fafafa",
+    gap: 6,
+  },
+  dateText: {
+    color: "#333",
+    fontSize: 15,
+  },
+  timeInput: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: "#ccc",
+    borderRadius: 6,
+    backgroundColor: "#fafafa",
+    gap: 6,
+  },
+  timeText: {
+    color: "#333",
+    fontSize: 15,
+  },
+});
