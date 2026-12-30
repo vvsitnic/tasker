@@ -6,7 +6,8 @@ export type Template = {
   id: number;
   label: string;
   dueDate: number;
-  fields: { [name: string]: number };
+  paramFields: { [name: string]: number };
+  incrementFields: { [name: string]: number };
   subtasks: { label: string, dueDate: number }[];
 };
 

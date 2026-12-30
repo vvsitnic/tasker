@@ -1,10 +1,10 @@
 
-import { getTemplates, deleteTemplate, Template } from "@/utils/templates";
 import IconButton from "@/components/IconButton";
-import { Alert, Modal, TextInput } from "react-native";
+import { deleteTemplate, getTemplates, Template } from "@/utils/templates";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Alert, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function ModalScreen() {
@@ -68,7 +68,7 @@ export default function ModalScreen() {
               {(() => {
                 let reconstructed = selectedTemplate.label;
 
-                for (const [name, index] of Object.entries(selectedTemplate.fields).sort((a, b) => b[1] - a[1])) {
+                for (const [name, index] of Object.entries(selectedTemplate.paramFields).sort((a, b) => b[1] - a[1])) {
                   reconstructed =
                     reconstructed.slice(0, index) +
                     `{{${name}}}` +
@@ -81,7 +81,7 @@ export default function ModalScreen() {
                   </Text>
                 );
               })()}
-              {Object.keys(selectedTemplate.fields).map((name) => (
+              {Object.keys(selectedTemplate.paramFields).map((name) => (
                 <View key={name} style={styles.inputContainer}>
                   <Text style={styles.inputLabel}>{name}</Text>
                   <TextInput
@@ -120,12 +120,30 @@ export default function ModalScreen() {
           </View>
         </Modal>
       )}
-      {templates.length ? templates.map((t) => {
+      {templates.length ? Promise.all(templates.map(async (t) => {
         let reconstructed = t.label;
-        for (const [name, index] of Object.entries(t.fields).sort((a, b) => b[1] - a[1])) {
+        
+        const dublicates: Record<string, number> = {};
+        const incrementFieldsArr = await Promise.all(Object.entries(t.incrementFields).map(async ([name, index])=>{
+          let newName = dublicates[name];
+          if(!newName){
+            const r = await AsyncStorage.getItem(name);
+            newName = r ? Number(r) + 1 : 1;
+            dublicates[name] = newName;
+          }
+          return [`[[${newName}]]`, index];
+        })) as [string, number][];
+
+        const paramFieldsArr = Object.entries(t.paramFields).map(([name, index])=>{
+          return [`{{${name}}}`, index];
+        }) as [string, number][];
+        
+        const arr = [...paramFieldsArr, ...incrementFieldsArr];
+        
+        for (const [name, index] of arr.sort((a, b) => b[1] - a[1])) {
           reconstructed =
             reconstructed.slice(0, index) +
-            `{{${name}}}` +
+            name +
             reconstructed.slice(index);
         }
 
@@ -147,7 +165,7 @@ export default function ModalScreen() {
             <Text style={styles.label}>{reconstructed}</Text>
           </Pressable>
         </View>
-      }) : (<Text style={{ margin: "auto" }}>Nobody here but us chickens!</Text>)}
+      })) : (<Text style={{ margin: "auto" }}>Nobody here but us chickens!</Text>)}
     </View>
   );
 }

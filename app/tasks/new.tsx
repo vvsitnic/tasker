@@ -6,9 +6,10 @@ import { addTask } from "@/db/tasks";
 import { useSubtasks } from "@/utils/subtasks";
 import { getTemplate, saveTemplate, Template } from "@/utils/templates";
 import DateTimePicker from "@expo/ui/community/datetime-picker";
-import { SymbolView } from "expo-symbols";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useSQLiteContext } from "expo-sqlite";
+import { SymbolView } from "expo-symbols";
 import { useCallback, useEffect, useState } from "react";
 import { Alert, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -50,11 +51,27 @@ export default function NewTask() {
 
       let reconstructed = template.label;
 
-      for (const [name, index] of Object.entries(template.fields).sort((a, b) => b[1] - a[1])) {
-        const value = params[name];
+      const dublicates: Record<string, number> = {};
+      const incrementFieldsArr = await Promise.all(Object.entries(template.incrementFields).map(async ([name, index])=>{
+        let newName = dublicates[name];
+        if(!newName){
+          const r = await AsyncStorage.getItem(name);
+          newName = r ? Number(r) + 1 : 1;
+          dublicates[name] = newName;
+        }
+        return [newName, index];
+      })) as [number, number][];
+
+      const paramFieldsArr = Object.entries(template.paramFields).map(([name, index])=>{
+        return [params[name], index];
+      }) as [string, number][];
+      
+      const arr = [...paramFieldsArr, ...incrementFieldsArr];
+      
+      for (const [name, index] of arr.sort((a, b) => b[1] - a[1])) {
         reconstructed =
           reconstructed.slice(0, index) +
-          (typeof value === "string" ? value : `{{${name}}}`) +
+          name +
           reconstructed.slice(index);
       }
 
@@ -71,9 +88,21 @@ export default function NewTask() {
   }, [params.templateId]);
 
   const create = useCallback(
-    async (label: string, dueDate: number, parentId?: number) =>
-      await addTask(db, label, dueDate, parentId),
-    [db],
+    async (label: string, dueDate: number, parentId?: number) =>{
+    const templateID = params.templateId;
+    if (!templateID) return;
+      const template = await getTemplate(+templateID);
+      if (!template) return;
+
+      for (const [name, _] of Object.entries(template.incrementFields).sort((a, b) => b[1] - a[1])) {
+        const r = await AsyncStorage.getItem(name);
+        const c = r ? Number(r) + 1 : 1;
+        await AsyncStorage.setItem(name, c.toString());
+      }
+  
+      await addTask(db, label, dueDate, parentId)
+},
+    [db, params.templateId],
   );
 
   const dateOnly = new Date(
@@ -227,10 +256,14 @@ export default function NewTask() {
           }}
           onPress={async () => {
 
-            const fields: { [name: string]: number } = {};
+            const paramFields: { [name: string]: number } = {};
+            const incrementFields: { [name: string]: number } = {};
 
             const result = label.replace(/{{(.*?)}}/gm, (match, name, index) => {
-              fields[name] = index;
+              paramFields[name] = index;
+              return "";
+            }).replace(/\[\[(.*?)\]\]/gm, (match, name, index) => {
+              incrementFields[Date.now()+index+name] = index;
               return "";
             });
 
@@ -238,7 +271,8 @@ export default function NewTask() {
               label: result,
               id: Date.now(),
               dueDate: dueDate.valueOf() - Date.now(),
-              fields,
+              paramFields,
+              incrementFields,
               subtasks: subtasks.map((st) => ({
                 label: st.label,
                 dueDate: st.dueDate.valueOf() - Date.now()
